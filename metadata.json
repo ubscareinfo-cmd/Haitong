@@ -1,0 +1,6 @@
+{
+  "name": "Haitong Bank - Corporate & Investment Banking",
+  "description": "Corporate & Investment Banking portal replicating Haitong Bank (haitongib.com) with cross-border finance, DCM, ECM, M&A, global offices, and deal credentials.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

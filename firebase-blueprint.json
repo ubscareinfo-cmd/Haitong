@@ -1,0 +1,387 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with PII isolated to owner and verified admin only. Does not contain dateJoined.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "User legal full names",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "preferredName": {
+          "type": "string",
+          "description": "Optional preferred name",
+          "maxLength": 80
+        },
+        "countryOfResidence": {
+          "type": "string",
+          "description": "Country of residence",
+          "maxLength": 100
+        },
+        "dateOfBirth": {
+          "type": "string",
+          "description": "Date of birth in DD/MM/YYYY format (or empty string)",
+          "maxLength": 10,
+          "pattern": "^(?:|(?:0[1-9]|[12][0-9]|3[01])/(?:0[1-9]|1[0-2])/(?:19|20)[0-9]{2})$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address synced from Firebase Auth token",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional user contact phone number",
+          "maxLength": 32,
+          "pattern": "^[0-9+()\\-\\s.]*$"
+        },
+        "taxIdOrPassport": {
+          "type": "string",
+          "description": "Tax information: national ID or passport number",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-\\s/]*$"
+        },
+        "homeAddress": {
+          "type": "string",
+          "description": "Home street address",
+          "maxLength": 200
+        },
+        "city": {
+          "type": "string",
+          "description": "City of residence",
+          "maxLength": 100
+        },
+        "postcode": {
+          "type": "string",
+          "description": "Postal / ZIP code",
+          "maxLength": 24
+        },
+        "citizenship": {
+          "type": "string",
+          "description": "Citizenship / nationality",
+          "maxLength": 100
+        },
+        "employmentStatus": {
+          "type": "string",
+          "description": "Employment status",
+          "maxLength": 60
+        },
+        "industry": {
+          "type": "string",
+          "description": "Employment industry",
+          "maxLength": 100
+        },
+        "jobRole": {
+          "type": "string",
+          "description": "Job role or occupation",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Account role (always 'user' on self-registration; immutable by clients)",
+          "enum": ["user", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Account access status ('active' by default; user may only self-lock to 'verification_required'; only verified admin may reactivate or deactivate)",
+          "enum": ["active", "deactivated", "verification_required"]
+        },
+        "cardsSuspended": {
+          "type": "boolean",
+          "description": "Whether the user's cards are suspended due to account security lock"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "preferredName",
+        "countryOfResidence",
+        "dateOfBirth",
+        "email",
+        "phoneNumber",
+        "taxIdOrPassport",
+        "homeAddress",
+        "city",
+        "postcode",
+        "citizenship",
+        "employmentStatus",
+        "industry",
+        "jobRole",
+        "role",
+        "status",
+        "cardsSuspended",
+        "updatedAt"
+      ]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Per-user asset bank account stored under /users/{userId}/accounts/{accountId}. Newly created accounts always start at balance 0; only verified admin may modify balances.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique account identifier",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the account",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "accountNumber": {
+          "type": "string",
+          "description": "Account number",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "balance": {
+          "type": "number",
+          "description": "Settled ledger balance in account currency (0 on creation; admin-only updates)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Account currency ISO code",
+          "enum": ["USD"]
+        },
+        "category": {
+          "type": "string",
+          "description": "Account category",
+          "enum": ["asset"]
+        },
+        "ibanOrRouting": {
+          "type": "string",
+          "description": "IBAN or SWIFT routing details",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "description": "Account operational status label",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "description": "Account description",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "order": {
+          "type": "number",
+          "description": "Deterministic display sort index"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last account update"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "accountNumber",
+        "balance",
+        "currency",
+        "category",
+        "ibanOrRouting",
+        "status",
+        "description",
+        "order",
+        "updatedAt"
+      ]
+    },
+    "Transfer": {
+      "title": "Transfer",
+      "description": "Per-user transfer order stored under /users/{userId}/transfers/{transferId}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique transfer transaction identifier",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when transfer was submitted",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "transferDate": {
+          "type": "string",
+          "description": "Value or execution date (YYYY-MM-DD)",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "fromAccountId": {
+          "type": "string",
+          "description": "Source account ID",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromAccountName": {
+          "type": "string",
+          "description": "Source account display name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "fromAccountNumber": {
+          "type": "string",
+          "description": "Source account number",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "toAccountId": {
+          "type": "string",
+          "description": "Destination account ID",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toAccountName": {
+          "type": "string",
+          "description": "Destination account display name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "toAccountNumber": {
+          "type": "string",
+          "description": "Destination account number",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "amount": {
+          "type": "number",
+          "description": "Transfer amount in source currency"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Transfer currency ISO code",
+          "enum": ["USD"]
+        },
+        "reference": {
+          "type": "string",
+          "description": "Transfer reference or note",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the transfer",
+          "enum": [
+            "On Hold – Security Verification Required",
+            "Initiating",
+            "Completed",
+            "Cancelled",
+            "Failed"
+          ]
+        },
+        "channelId": {
+          "type": "string",
+          "description": "Transfer rail channel ID",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "channelLabel": {
+          "type": "string",
+          "description": "Transfer rail display label",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "isInternal": {
+          "type": "boolean",
+          "description": "Whether the transfer is internal between own accounts"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp of last status change"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "submittedAt",
+        "transferDate",
+        "fromAccountId",
+        "fromAccountName",
+        "fromAccountNumber",
+        "toAccountId",
+        "toAccountName",
+        "toAccountNumber",
+        "amount",
+        "currency",
+        "reference",
+        "status",
+        "channelId",
+        "channelLabel",
+        "isInternal",
+        "timestamp",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profiles with personal information, role, status, and card suspension flag (no dateJoined)."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": {
+        "$ref": "#/entities/Account"
+      },
+      "description": "Per-user asset accounts starting at balance 0; gated by active status on parent /users/{userId}; balance updates restricted to verified admin."
+    },
+    "/users/{userId}/transfers/{transferId}": {
+      "schema": {
+        "$ref": "#/entities/Transfer"
+      },
+      "description": "Per-user transfer history records gated by active status on parent /users/{userId}."
+    }
+  }
+}
