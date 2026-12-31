@@ -20,7 +20,6 @@ import {
   Info,
   Clock,
   XCircle,
-  ShieldAlert,
   User as UserIcon,
   Loader2,
   AlertCircle
@@ -97,7 +96,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
   // Payment Operations inline Transfer Form state
   const [selectedTransferChannelId, setSelectedTransferChannelId] = useState<string | null>(null);
   const [selectedDetailAccountId, setSelectedDetailAccountId] = useState<string | null>(null);
-  const [holdModalRecord, setHoldModalRecord] = useState<TransferRecord | null>(null);
 
   const selectedDetailAccount = useMemo(
     () => accounts.find((a) => a.id === selectedDetailAccountId) ?? null,
@@ -255,7 +253,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
       amount,
       currency: fromAcc.currency,
       reference: payload.reference,
-      status: 'On Hold – Security Verification Required',
+      status: 'Initiating',
       channelId: payload.channelId,
       channelLabel: payload.channelLabel,
       isInternal: payload.isInternal
@@ -264,7 +262,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
     try {
       await createTransferRecord(uid, newRecord);
       setDataError(null);
-      setHoldModalRecord(newRecord);
       return { ok: true, record: newRecord };
     } catch {
       return {
@@ -280,9 +277,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
     setDataError(null);
     try {
       await updateTransferStatusOnly(uid, transferId, 'Initiating');
-      if (holdModalRecord?.id === transferId) {
-        setHoldModalRecord(null);
-      }
     } catch {
       setDataError('Could not update transfer status. Please try again.');
     } finally {
@@ -296,9 +290,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
     setDataError(null);
     try {
       await updateTransferStatusOnly(uid, transferId, 'Cancelled');
-      if (holdModalRecord?.id === transferId) {
-        setHoldModalRecord(null);
-      }
     } catch {
       setDataError('Could not cancel transfer. Please try again.');
     } finally {
@@ -703,7 +694,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
                 accounts={accounts}
                 pendingByAccount={pendingByAccount}
                 onSubmitOutgoingTransfer={handleSubmitOutgoingTransfer}
-                onOpenSecurityHoldModal={(record) => setHoldModalRecord(record)}
                 onChangeChannel={(channelId) => setSelectedTransferChannelId(channelId)}
                 onClose={() => setSelectedTransferChannelId(null)}
               />
@@ -1005,15 +995,17 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-              <span className="px-2.5 py-1 rounded-full bg-[#D9534F]/10 text-[#9E2A27] border border-[#D9534F]/40 inline-flex items-center gap-1">
-                <Lock className="w-3 h-3" />
-                On Hold:{' '}
-                {
-                  sortedHistory.filter(
-                    (t) => t.status === 'On Hold – Security Verification Required'
-                  ).length
-                }
-              </span>
+              {sortedHistory.some((t) => t.status === 'On Hold – Security Verification Required') && (
+                <span className="px-2.5 py-1 rounded-full bg-[#D9534F]/10 text-[#9E2A27] border border-[#D9534F]/40 inline-flex items-center gap-1">
+                  <Lock className="w-3 h-3" />
+                  On Hold:{' '}
+                  {
+                    sortedHistory.filter(
+                      (t) => t.status === 'On Hold – Security Verification Required'
+                    ).length
+                  }
+                </span>
+              )}
               <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
                 Initiating: {sortedHistory.filter((t) => t.status === 'Initiating').length}
               </span>
@@ -1105,26 +1097,18 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
                             <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setHoldModalRecord(item)}
-                                title="View two-factor security hold instructions"
-                                className="px-2.5 py-1 rounded-full bg-[#EAF2FA] hover:bg-[#0B5CAD] text-[#0B5CAD] hover:text-white border border-[#C9DCEE] text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
-                              >
-                                Hold Info
-                              </button>
-                              <button
-                                type="button"
                                 disabled={actionBusyId === item.id}
                                 onClick={() => void handleApproveSecurityVerification(item.id)}
-                                title="Simulate Customer Support 2FA approval to move transfer to Initiating"
+                                title="Release legacy hold and move transfer to Initiating"
                                 className="px-2.5 py-1 rounded-full bg-[#0B5CAD]/10 hover:bg-[#0B5CAD] text-[#0B5CAD] hover:text-white border border-[#0B5CAD]/40 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
                               >
-                                Simulate Support Verification Approved
+                                Release Hold
                               </button>
                               <button
                                 type="button"
                                 disabled={actionBusyId === item.id}
                                 onClick={() => void handleCancelTransfer(item.id)}
-                                title="Cancel held transfer and release hold"
+                                title="Cancel held transfer and release funds"
                                 className="px-2.5 py-1 rounded-full bg-white hover:bg-[#D9534F] text-[#D9534F] hover:text-white border border-[#D9534F]/50 text-[10px] font-bold uppercase tracking-wider transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                               >
                                 <XCircle className="w-3 h-3" />
@@ -1270,106 +1254,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({ onOpenAdmin })
         </div>
       )}
 
-      {/* Two-Factor Security Verification Hold Modal */}
-      {holdModalRecord && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="security-hold-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A3A5C]/75 backdrop-blur-sm animate-in fade-in"
-        >
-          <div className="bg-white rounded-2xl shadow-2xl border border-[#C9DCEE] max-w-lg w-full overflow-hidden">
-            <div className="bg-gradient-to-b from-[#0560B0] to-[#1668B5] text-white p-5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <ShieldAlert className="w-5 h-5 text-[#F6D9A8]" />
-                <span
-                  id="security-hold-modal-title"
-                  className="text-xs font-bold uppercase tracking-wider"
-                >
-                  Two-Factor Security Verification Required
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHoldModalRecord(null)}
-                aria-label="Close security hold dialog"
-                className="p-1 rounded-full text-white/80 hover:text-white hover:bg-white/15 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div className="p-4 rounded-xl bg-[#D9534F]/10 border border-[#D9534F]/35 text-[#0A2A43] space-y-2">
-                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#9E2A27]">
-                  <Lock className="w-4 h-4 text-[#D9534F] flex-shrink-0" />
-                  <span>Status: On Hold – Security Verification Required</span>
-                </div>
-                <p className="text-xs leading-relaxed text-[#0A2A43]">
-                  Your transfer has been placed on hold for security verification. Please contact Customer Support to proceed.
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-[#EAF2FA]/70 border border-[#C9DCEE] text-xs text-[#0A2A43] leading-relaxed">
-                <p>
-                  Dear James, Next of Kin. Please contact customer support on WhatsApp:{' '}
-                  <a
-                    href="https://wa.me/19086771492"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-bold text-[#0B5CAD] hover:underline whitespace-nowrap"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      className="w-3.5 h-3.5 text-[#25D366] fill-current flex-shrink-0"
-                    >
-                      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.12c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.91-1.26-4.81-4.18-4.96-4.38-.14-.19-1.18-1.57-1.18-3s.75-2.13 1.02-2.42c.27-.29.58-.36.77-.36.19 0 .39.01.56.01.18 0 .42-.07.66.5.24.58.83 2.02.9 2.17.07.15.12.32.02.51-.1.19-.15.32-.29.49-.14.17-.31.38-.44.51-.14.14-.3.3-.13.59.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38z" />
-                    </svg>
-                    <span>+1 (908) 677-1492</span>
-                  </a>
-                  .
-                </p>
-              </div>
-
-              <div className="bg-[#EAF2FA] border border-[#C9DCEE] rounded-xl p-4 space-y-2 text-xs">
-                <div className="flex justify-between gap-3 border-b border-[#C9DCEE] pb-1.5">
-                  <span className="text-[#0A2A43]/70">Transfer Reference ID</span>
-                  <strong className="font-mono text-[#0B5CAD]">{holdModalRecord.id}</strong>
-                </div>
-                <div className="flex justify-between gap-3 border-b border-[#C9DCEE] pb-1.5">
-                  <span className="text-[#0A2A43]/70">From Account</span>
-                  <strong className="text-[#0A2A43]">
-                    {holdModalRecord.fromAccountName} ({maskAcc(holdModalRecord.fromAccountNumber)})
-                  </strong>
-                </div>
-                <div className="flex justify-between gap-3 border-b border-[#C9DCEE] pb-1.5">
-                  <span className="text-[#0A2A43]/70">To Account / Beneficiary</span>
-                  <strong className="text-[#0A2A43] text-right">
-                    {holdModalRecord.toAccountName}
-                  </strong>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-[#0A2A43]/70">Amount Held</span>
-                  <strong className="font-mono text-sm text-[#0B5CAD]">
-                    {formatUSD(holdModalRecord.amount)} {holdModalRecord.currency}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setHoldModalRecord(null)}
-                  className="w-full py-2.5 px-4 bg-white hover:bg-[#0B5CAD] text-[#0B5CAD] hover:text-white border border-[#0B5CAD] text-xs font-bold uppercase tracking-wider rounded-full shadow transition-all cursor-pointer"
-                >
-                  Return to Dashboard
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
       {profile && (
         <ProfileModal
           isOpen={profileModalOpen}

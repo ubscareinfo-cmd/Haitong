@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -7,12 +7,10 @@ import {
   X,
   ArrowRight,
   ShieldCheck,
-  Lock,
   Loader2
 } from 'lucide-react';
 import { TRANSFER_OPTIONS, formatUSD } from '../data/dashboardData';
 import { BankAccount, TransferRecord } from '../types';
-import { WhatsAppIcon, WHATSAPP_URL, WHATSAPP_LABEL } from './WhatsAppIcon';
 
 export interface OutgoingTransferSubmitPayload {
   channelId: string;
@@ -34,7 +32,6 @@ interface TransferOperationsFormProps {
   onSubmitOutgoingTransfer: (payload: OutgoingTransferSubmitPayload) =>
     | { ok: boolean; error?: string; record?: TransferRecord }
     | Promise<{ ok: boolean; error?: string; record?: TransferRecord }>;
-  onOpenSecurityHoldModal?: (record: TransferRecord) => void;
   onChangeChannel: (channelId: string) => void;
   onClose: () => void;
 }
@@ -71,7 +68,6 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
   accounts,
   pendingByAccount,
   onSubmitOutgoingTransfer,
-  onOpenSecurityHoldModal,
   onChangeChannel,
   onClose
 }) => {
@@ -82,7 +78,6 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [submittedRecord, setSubmittedRecord] = useState<TransferRecord | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const submitTimerRef = useRef<number | null>(null);
 
   // --- Shared / Internal Transfer State (empty by default, no sample data) ---
   const [fromAccountId, setFromAccountId] = useState<string>(accounts[0]?.id || 'inv-acc');
@@ -103,22 +98,8 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
   const [chargesOption, setChargesOption] = useState<'OUR' | 'SHA' | 'BEN'>('SHA');
   const [purposeOfPayment, setPurposeOfPayment] = useState<string>('');
 
-  const clearSubmitTimer = () => {
-    if (submitTimerRef.current !== null) {
-      window.clearTimeout(submitTimerRef.current);
-      submitTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      clearSubmitTimer();
-    };
-  }, []);
-
   // Reset form fields to empty whenever transfer channel changes (no sample/example values)
   useEffect(() => {
-    clearSubmitTimer();
     setIsSubmitting(false);
     setStep('form');
     setValidationError(null);
@@ -184,17 +165,26 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
 
   const numericAmount = Number(amount);
 
+  const channelMeta =
+    TRANSFER_OPTIONS.find((opt) => opt.id === selectedChannelId) || TRANSFER_OPTIONS[0];
+
+  const isInternal = selectedChannelId === 'between-my-account';
+  const isInternational = selectedChannelId === 'international-transfer';
+  const isDomestic = selectedChannelId === 'transfer-to-someone';
+  const isInstant = selectedChannelId === 'from-other-bank';
+  const isFx = selectedChannelId === 'currency-exchange';
+
   const validateAmount = (): boolean => {
     if (!amount || isNaN(numericAmount) || numericAmount <= 0) {
       setValidationError('Amount must be greater than 0.');
       return false;
     }
-    if (numericAmount > fromAvailableBalance) {
+    if (!isInstant && numericAmount > fromAvailableBalance) {
       setValidationError(
         fromPendingHold > 0
           ? `Amount cannot exceed the available balance of ${fromAccount.name} (${formatUSD(
               fromAvailableBalance
-            )} available after ${formatUSD(fromPendingHold)} pending holds).`
+            )} available after ${formatUSD(fromPendingHold)} pending).`
           : `Amount cannot exceed the available balance of ${fromAccount.name} (${formatUSD(
               fromAvailableBalance
             )}).`
@@ -211,58 +201,43 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
     setStep('review');
   };
 
-  const channelMeta =
-    TRANSFER_OPTIONS.find((opt) => opt.id === selectedChannelId) || TRANSFER_OPTIONS[0];
-
-  const isInternal = selectedChannelId === 'between-my-account';
-  const isInternational = selectedChannelId === 'international-transfer';
-  const isDomestic = selectedChannelId === 'transfer-to-someone';
-  const isInstant = selectedChannelId === 'from-other-bank';
-  const isFx = selectedChannelId === 'currency-exchange';
-
-  const handleConfirmSubmit = () => {
+  const handleConfirmSubmit = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
-    clearSubmitTimer();
+    try {
+      if (!isInstant) {
+        const result = await onSubmitOutgoingTransfer({
+          channelId: selectedChannelId,
+          channelLabel: channelMeta.label,
+          isInternal,
+          fromAccountId: fromAccount.id,
+          toAccountId: isInternal ? toAccount.id : `ext-${selectedChannelId}`,
+          toAccountName: isInternal ? toAccount.name : beneficiaryName.trim() || channelMeta.label,
+          toAccountNumber: isInternal
+            ? toAccount.accountNumber
+            : beneficiaryAccount.trim() || 'External Account',
+          amount: numericAmount,
+          transferDate,
+          reference: reference.trim() || purposeOfPayment.trim()
+        });
 
-    submitTimerRef.current = window.setTimeout(async () => {
-      submitTimerRef.current = null;
-      try {
-        // Transfers-in ('from-other-bank') proceed without outgoing 2FA hold
-        if (!isInstant) {
-          const result = await onSubmitOutgoingTransfer({
-            channelId: selectedChannelId,
-            channelLabel: channelMeta.label,
-            isInternal,
-            fromAccountId: fromAccount.id,
-            toAccountId: isInternal ? toAccount.id : `ext-${selectedChannelId}`,
-            toAccountName: isInternal ? toAccount.name : beneficiaryName.trim() || channelMeta.label,
-            toAccountNumber: isInternal
-              ? toAccount.accountNumber
-              : beneficiaryAccount.trim() || 'External Account',
-            amount: numericAmount,
-            transferDate,
-            reference: reference.trim() || purposeOfPayment.trim()
-          });
-
-          if (!result.ok) {
-            setIsSubmitting(false);
-            setValidationError(result.error || 'Transfer exceeds available balance.');
-            setStep('form');
-            return;
-          }
-          setSubmittedRecord(result.record || null);
+        if (!result.ok) {
+          setIsSubmitting(false);
+          setValidationError(result.error || 'Transfer exceeds available balance.');
+          setStep('form');
+          return;
         }
-        setIsSubmitting(false);
-        setStep('submitted');
-      } catch (err) {
-        setIsSubmitting(false);
-        setValidationError(
-          err instanceof Error ? err.message : 'Unable to submit transfer right now. Please try again.'
-        );
-        setStep('form');
+        setSubmittedRecord(result.record || null);
       }
-    }, 20000);
+      setIsSubmitting(false);
+      setStep('submitted');
+    } catch (err) {
+      setIsSubmitting(false);
+      setValidationError(
+        err instanceof Error ? err.message : 'Unable to submit transfer right now. Please try again.'
+      );
+      setStep('form');
+    }
   };
 
   const internalHasDifferentCurrency = isInternal && fromAccount.currency !== toAccount.currency;
@@ -271,84 +246,28 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
 
   // --- SUBMITTED STATE ---
   if (step === 'submitted') {
-    const isHeldOutgoing = !isInstant;
     return (
       <div className="mt-5 pt-5 border-t border-[#C9DCEE] animate-in fade-in">
-        <div
-          className={`rounded-xl p-5 text-center space-y-3 border ${
-            isHeldOutgoing
-              ? 'bg-[#D9534F]/5 border-[#D9534F]/35'
-              : 'bg-amber-50/80 border-amber-300'
-          }`}
-        >
-          <div
-            className={`w-11 h-11 rounded-full flex items-center justify-center mx-auto ${
-              isHeldOutgoing
-                ? 'bg-[#D9534F]/15 text-[#9E2A27]'
-                : 'bg-amber-100 text-amber-700'
-            }`}
-          >
-            {isHeldOutgoing ? <Lock className="w-5 h-5" /> : <CheckCircle2 className="w-6 h-6" />}
+        <div className="rounded-xl p-5 text-center space-y-3 border bg-[#2E9E6B]/10 border-[#2E9E6B]/35">
+          <div className="w-11 h-11 rounded-full flex items-center justify-center mx-auto bg-[#2E9E6B]/15 text-[#1F704B]">
+            <CheckCircle2 className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <span
-              className={`inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
-                isHeldOutgoing
-                  ? 'bg-amber-100 text-amber-900 border-amber-400'
-                  : 'bg-amber-100 text-amber-800 border-amber-300'
-              }`}
-            >
-              {isHeldOutgoing ? 'On Hold – Security Verification Required' : 'Submitted'}
+            <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border bg-[#2E9E6B]/15 text-[#1F704B] border-[#2E9E6B]/30">
+              {isInstant ? 'Submitted' : 'Initiating'}
             </span>
             <h4 className="text-base font-bold text-[#0B5CAD]">
-              {isHeldOutgoing
-                ? 'Outgoing Transfer Placed on Security Hold'
-                : 'Transfer Instruction Submitted'}
+              Transfer Instruction Submitted
             </h4>
           </div>
           <p className="text-xs text-[#0A2A43]/85 max-w-md mx-auto leading-relaxed">
-            {isHeldOutgoing ? (
-              <>
-                For your security, your outgoing transfer of{' '}
-                <strong>{formatUSD(submittedRecord?.amount ?? numericAmount)}</strong> from{' '}
-                <strong>{fromAccount.name}</strong> ({maskAccountNumber(fromAccount.accountNumber)}) to{' '}
-                <strong>{isInternal ? toAccount.name : beneficiaryName}</strong> has been placed on hold.
-                Please contact Customer Support to complete a two-factor verification before this transfer can proceed.
-              </>
-            ) : (
-              <>
-                <strong>{channelMeta.label}</strong> of{' '}
-                <strong>
-                  {fromAccount.currency} {numericAmount.toLocaleString()}
-                </strong>{' '}
-                from <strong>{fromAccount.name}</strong> to <strong>{beneficiaryName}</strong> has been submitted for{' '}
-                <strong>{transferDate}</strong>.
-              </>
-            )}
+            <strong>{channelMeta.label}</strong> of{' '}
+            <strong>{formatUSD(submittedRecord?.amount ?? numericAmount)}</strong>{' '}
+            from <strong>{fromAccount.name}</strong> ({maskAccountNumber(fromAccount.accountNumber)}) to{' '}
+            <strong>{isInternal ? toAccount.name : beneficiaryName || channelMeta.label}</strong> has been
+            submitted for <strong>{transferDate}</strong> without security holds.
           </p>
-          {isHeldOutgoing && (
-            <div className="pt-0.5">
-              <a
-                href={WHATSAPP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B5CAD] hover:underline"
-              >
-                <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366] flex-shrink-0" />
-                <span>{WHATSAPP_LABEL}</span>
-              </a>
-            </div>
-          )}
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            {isHeldOutgoing && submittedRecord && onOpenSecurityHoldModal && (
-              <button
-                type="button"
-                onClick={() => onOpenSecurityHoldModal(submittedRecord)}
-                className="px-5 py-2 bg-[#0B5CAD] hover:bg-[#0560B0] text-white border border-[#0B5CAD] text-xs font-bold uppercase tracking-wider rounded-full cursor-pointer transition-all"
-              >
-                Verification Details
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -388,10 +307,7 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
           <button
             type="button"
             disabled={isSubmitting}
-            onClick={() => {
-              clearSubmitTimer();
-              onClose();
-            }}
+            onClick={onClose}
             className="p-1 rounded-full text-[#0A2A43]/60 hover:text-[#0B5CAD] hover:bg-[#EAF2FA] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             aria-label="Close transfer summary"
           >
@@ -503,7 +419,7 @@ export const TransferOperationsForm: React.FC<TransferOperationsFormProps> = ({
           <button
             type="button"
             disabled={isSubmitting}
-            onClick={handleConfirmSubmit}
+            onClick={() => void handleConfirmSubmit()}
             className="px-6 py-2.5 bg-white hover:bg-[#0B5CAD] text-[#0B5CAD] hover:text-white border border-[#0B5CAD] text-xs font-bold uppercase tracking-wider rounded-full shadow cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-65 disabled:cursor-not-allowed"
           >
             {isSubmitting ? (

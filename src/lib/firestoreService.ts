@@ -709,7 +709,7 @@ export async function createTransferRecord(
       amount: Math.round(record.amount * 100) / 100,
       currency: 'USD',
       reference: sanitizeText(record.reference, REFERENCE_MAX_LEN),
-      status: 'On Hold – Security Verification Required',
+      status: 'Initiating',
       channelId: sanitizeText(record.channelId || 'between-my-account', CHANNEL_ID_MAX_LEN),
       channelLabel: sanitizeText(record.channelLabel || 'Between my account', CHANNEL_LABEL_MAX_LEN),
       isInternal: Boolean(record.isInternal),

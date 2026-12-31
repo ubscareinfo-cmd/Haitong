@@ -490,7 +490,7 @@ service cloud.firestore {
           canAccessUserData(userId) &&
           incoming().id == transferId &&
           incoming().ownerId == userId &&
-          incoming().status == 'On Hold – Security Verification Required' &&
+          incoming().status == 'Initiating' &&
           incoming().timestamp == request.time &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().fromAccountId));
@@ -503,7 +503,7 @@ service cloud.firestore {
           transferImmutableFieldsUnchanged() &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
           incoming().updatedAt == request.time && (
-            // Action: Approve 2FA hold -> Initiating, or Cancel held transfer
+            // Action: Release legacy hold -> Initiating, or Cancel held transfer
             (existing().status == 'On Hold – Security Verification Required' &&
              incoming().status in ['Initiating', 'Cancelled']) ||
             // Action: Cancel or Fail an Initiating transfer
